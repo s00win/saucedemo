@@ -1,44 +1,36 @@
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
+import allure
+import pytest
 
 
+@allure.feature("Корзина")
 class TestCart:
-    def test_add_to_cart_and_verify(self, browser):
-        """Проверка, что товар и его цена в корзине совпадают с карточкой товара."""
-        driver = browser
-        wait = WebDriverWait(driver, 10)
 
-        # Авторизация
-        driver.get("https://www.saucedemo.com/")
-        driver.find_element(By.ID, "user-name").send_keys("standard_user")
-        driver.find_element(By.ID, "password").send_keys("secret_sauce")
-        driver.find_element(By.ID, "login-button").click()
+    @allure.title("Проверка добавленного товара в корзине")
+    def test_added_item_in_cart(self, browser, auth_steps, standard_user):
+        # Авторизуемся и попадаем на Inventory
+        inventory = auth_steps.login_as(standard_user)
 
-        # Ждём загрузки страницы инвентаря
-        wait.until(EC.presence_of_element_located((By.CLASS_NAME, "inventory_list")))
+        # Запоминаем данные первого товара (используя методы страницы)
+        expected_name = inventory.get_first_product_name()
+        expected_price = inventory.get_first_product_price()
 
-        # Запоминаем данные первого товара (название и цену)
-        first_item = driver.find_element(By.CLASS_NAME, "inventory_item")
-        item_name_on_inventory = first_item.find_element(By.CLASS_NAME, "inventory_item_name").text
-        item_price_on_inventory = first_item.find_element(By.CLASS_NAME, "inventory_item_price").text
+        # Добавляем в корзину и переходим в нее
+        cart = inventory.add_to_cart(0).go_to_cart()
 
-        # Добавляем первый товар в корзину
-        first_item.find_element(By.TAG_NAME, "button").click()
+        # Проверяем, что данные в корзине совпадают
+        with allure.step("Проверка названия товара"):
+            assert cart.get_first_product_name() == expected_name, "Название не совпадает"
 
-        # Переходим в корзину
-        driver.find_element(By.ID, "shopping_cart_container").click()
-        wait.until(EC.presence_of_element_located((By.CLASS_NAME, "cart_list")))
+        with allure.step("Проверка цены товара"):
+            assert cart.get_first_product_price() == expected_price, "Цена не совпадает"
 
-        # Получаем данные товара в корзине
-        cart_item = driver.find_element(By.CLASS_NAME, "cart_item")
-        item_name_in_cart = cart_item.find_element(By.CLASS_NAME, "inventory_item_name").text
-        item_price_in_cart = cart_item.find_element(By.CLASS_NAME, "inventory_item_price").text
+    @allure.title("Удаление товара из корзины")
+    def test_remove_from_cart(self, browser, auth_steps, standard_user):
+        inventory = auth_steps.login_as(standard_user)
+        cart = inventory.add_to_cart(0).go_to_cart()
 
-        # Проверки
-        assert item_name_in_cart == item_name_on_inventory, (
-            f"Название в корзине ({item_name_in_cart}) не совпадает с названием на странице товаров ({item_name_on_inventory})"
-        )
-        assert item_price_in_cart == item_price_on_inventory, (
-            f"Цена в корзине ({item_price_in_cart}) не совпадает с ценой на странице товаров ({item_price_on_inventory})"
-        )
+        # Удаляем товар
+        cart.remove_first_item()
+
+        # Проверяем, что список товаров пуст
+        assert len(cart.driver.find_elements(*cart.PRODUCT_NAMES)) == 0, "Товар не удалился из корзины"
